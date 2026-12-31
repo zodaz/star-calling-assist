@@ -233,6 +233,12 @@ public class BroadcastModule extends PluginModuleContract
 
 	private void attemptBroadcast(@Nonnull CallStarPayload payload)
 	{
+		if (httpService.isCoolingDown())
+		{
+			clientThread.invokeLater(() -> dispatch(new LogMessage("Skipping star call: " + httpService.cooldownMessage(), ChatLogLevel.CALLS)));
+			return;
+		}
+
 		try
 		{
 			httpService.post(payload, new Callback()
@@ -249,11 +255,13 @@ public class BroadcastModule extends PluginModuleContract
 				{
 					if (!res.isSuccessful())
 					{
-						clientThread.invokeLater(() -> dispatch(new LogMessage("Issue posting call to " + config.getEndpoint() + ": *" + res.message() + "*", ChatLogLevel.CALLS)));
+						String message = httpService.failureMessage(res);
 						res.close();
+						clientThread.invokeLater(() -> dispatch(new LogMessage("Issue posting call to " + config.getEndpoint() + ": *" + message + "*", ChatLogLevel.CALLS)));
 						return;
 					}
 
+					httpService.noteAccepted();
 					lastCalledStar = payload.toStar();
 					dispatch(new BroadcastSuccessful(lastCalledStar, payload));
 					clientThread.invokeLater(() -> dispatch(new LogMessage("Star successfully called: *" + payload.toCallout() + "*", ChatLogLevel.CALLS)));
