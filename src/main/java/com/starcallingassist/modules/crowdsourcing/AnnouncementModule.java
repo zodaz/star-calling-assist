@@ -90,6 +90,7 @@ public class AnnouncementModule extends PluginModuleContract
 	{
 		if (event.getKey().equals("endpoint") || event.getKey().equals("authorization"))
 		{
+			httpService.clearCooldown();
 			announcementsLastRefreshedAt = null;
 			this.refreshAnnouncements();
 		}
@@ -142,16 +143,16 @@ public class AnnouncementModule extends PluginModuleContract
 			return;
 		}
 
-		// When the side-panel is open, we'll want to refresh every thirty seconds.
-		if (sidePanelShowing && seconds % 30 == 0)
+		// When the side-panel is open, we'll want to refresh every minute.
+		if (sidePanelShowing && seconds % 60 == 0)
 		{
 			refreshAnnouncements();
 			return;
 		}
 
-		// Otherwise, we'll still want to refresh every thirty seconds if we've recently interacted with a star.
+		// Otherwise, we'll still want to refresh every minute if we've recently interacted with a star.
 		boolean recentlyInteracted = (int) ((System.currentTimeMillis() - lastInteractionTimestamp) / 1000) < (60 * 2);
-		if (recentlyInteracted && seconds % 30 == 0)
+		if (recentlyInteracted && seconds % 60 == 0)
 		{
 			refreshAnnouncements();
 		}
@@ -159,7 +160,7 @@ public class AnnouncementModule extends PluginModuleContract
 
 	private void refreshAnnouncements()
 	{
-		if (isRefreshing || config.getAuthorization().isEmpty() || config.getEndpoint().isEmpty())
+		if (isRefreshing || httpService.isCoolingDown() || config.getAuthorization().isEmpty() || config.getEndpoint().isEmpty())
 		{
 			return;
 		}
@@ -188,12 +189,14 @@ public class AnnouncementModule extends PluginModuleContract
 				{
 					if (!res.isSuccessful())
 					{
-						String message = res.message();
+						String message = httpService.failureMessage(res);
 						res.close();
 						isRefreshing = false;
 						dispatch(new AnnouncementRefreshFailed(message));
 						return;
 					}
+
+					httpService.noteAccepted();
 
 					ResponseBody body = res.body();
 					if (body == null)
